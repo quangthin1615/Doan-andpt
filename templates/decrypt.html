@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giải Mã Ảnh</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-btn">← Quay về Trang chủ</a>
+        
+        <h1>🔓 Giải Mã Ảnh</h1>
+        <p class="subtitle">Chọn ảnh đã mã hóa và nhập khóa + IV</p>
+
+        <input type="file" id="encryptedFileInput" accept="image/jpeg">
+        <input type="password" id="keyInput" placeholder="Nhập khóa bí mật (ít nhất 8 ký tự)">
+
+        <button class="btn" onclick="decryptImage()">🔓 GIẢI MÃ ẢNH</button>
+
+        <div class="images">
+            <div class="image-box">
+                <h3>🔒 Ảnh Đã Mã Hóa</h3>
+                <img id="encryptedImg" src="" alt="Ảnh đã mã hóa">
+            </div>
+            <div class="image-box">
+                <h3>🔓 Ảnh Sau Giải Mã</h3>
+                <img id="decryptedImg" src="" alt="Ảnh sau giải mã">
+            </div>
+        </div>
+
+        <div id="info"></div>
+    </div>
+
+    <footer>Đồ án An ninh Đa phương tiện - Nhóm 4 • 2026</footer>
+
+    <script>
+        async function decryptImage() {
+            const file = document.getElementById('encryptedFileInput').files[0];
+            const key = document.getElementById('keyInput').value.trim();
+            const info = document.getElementById('info');
+
+            if (!file) {
+                info.innerHTML = `<p class="error">❌ Vui lòng chọn ảnh đã mã hóa!</p>`;
+                return;
+            }
+            if (key.length < 8) {
+                info.innerHTML = `<p class="error">❌ Khóa phải có ít nhất 8 ký tự!</p>`;
+                return;
+            }
+
+            const iv = prompt("🔑 Nhập IV (hex) từ lần mã hóa trước:", "");
+            if (!iv) {
+                info.innerHTML = `<p class="error">❌ Bạn chưa nhập IV!</p>`;
+                return;
+            }
+
+            info.innerHTML = `<p>Đang giải mã bằng AES-128...</p>`;
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                const encryptedHex = Array.from(new Uint8Array(e.target.result))
+                    .map(b => b.toString(16).padStart(2, '0')).join('');
+
+                const formData = new FormData();
+                formData.append('encrypted_image', encryptedHex);
+                formData.append('key', key);
+                formData.append('iv', iv);
+
+                try {
+                    const res = await fetch('/decrypt', { 
+                        method: 'POST', 
+                        body: formData 
+                    });
+
+                    // Kiểm tra xem server có trả về JSON không
+                    const contentType = res.headers.get("content-type");
+                    if (!res.ok || !contentType || !contentType.includes("application/json")) {
+                        const text = await res.text();
+                        console.error("Server trả về lỗi (không phải JSON):", text.substring(0, 300));
+                        throw new Error(`Server lỗi (status ${res.status})`);
+                    }
+
+                    const data = await res.json();
+
+                    if (data.status === "success" && data.decrypted_image) {
+                        const byteArray = new Uint8Array(
+                            data.decrypted_image.match(/.{1,2}/g).map(b => parseInt(b, 16))
+                        );
+                        const blob = new Blob([byteArray], {type: 'image/jpeg'});
+
+                        document.getElementById('encryptedImg').src = URL.createObjectURL(file);
+                        document.getElementById('decryptedImg').src = URL.createObjectURL(blob);
+
+                        info.innerHTML = `<p class="success">✅ Giải mã thành công! Ảnh đã khôi phục gần như nguyên bản.</p>`;
+                    } else {
+                        info.innerHTML = `<p class="error">❌ ${data.error || "Giải mã thất bại"}</p>`;
+                    }
+                } catch (err) {
+                    console.error("Lỗi giải mã:", err);
+                    info.innerHTML = `<p class="error">❌ Lỗi giải mã: ${err.message}</p>`;
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+    </script>
+</body>
+</html>

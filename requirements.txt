@@ -1,0 +1,6 @@
+flask==3.0.3
+numpy
+pillow
+cryptography
+python-jpeg-toolbox
+opencv-python-headless

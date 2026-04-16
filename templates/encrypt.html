@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mã Hóa Ảnh</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-btn">← Quay về Trang chủ</a>
+        
+        <h1>🔐 Mã Hóa Ảnh</h1>
+        <p class="subtitle">Chọn ảnh JPEG và nhập khóa bí mật</p>
+
+        <div class="input-area">
+            <input type="file" id="fileInput" accept="image/jpeg">
+            <input type="password" id="keyInput" placeholder="Nhập khóa bí mật (ít nhất 8 ký tự)">
+            <button class="btn" onclick="encryptImage()">
+                🔐 MÃ HÓA ẢNH
+            </button>
+        </div>
+
+        <div class="images">
+            <div class="image-box">
+                <h3>📷 Ảnh Gốc</h3>
+                <img id="originalImg" src="" alt="Ảnh gốc">
+            </div>
+            <div class="image-box">
+                <h3>🔒 Ảnh Đã Mã Hóa</h3>
+                <img id="encryptedImg" src="" alt="Ảnh đã mã hóa">
+                <button id="downloadBtn" class="btn" onclick="downloadEncrypted()" style="display:none; margin-top: 15px; width: 85%;">
+                    📥 Tải ảnh đã mã hóa
+                </button>
+            </div>
+        </div>
+
+        <div id="info"></div>
+    </div>
+
+    <footer>Đồ án An ninh Đa phương tiện - Nhóm 4 • 2026</footer>
+
+    <script>
+        let currentEncryptedHex = null;
+        let currentIV = null;
+
+        async function encryptImage() {
+            const file = document.getElementById('fileInput').files[0];
+            const key = document.getElementById('keyInput').value.trim();
+            const info = document.getElementById('info');
+
+            // Reset giao diện
+            document.getElementById('encryptedImg').src = '';
+            document.getElementById('downloadBtn').style.display = 'none';
+
+            if (!file) {
+                info.innerHTML = `<p class="error">❌ Vui lòng chọn ảnh JPEG!</p>`;
+                return;
+            }
+            if (key.length < 8) {
+                info.innerHTML = `<p class="error">❌ Khóa bí mật phải có ít nhất 8 ký tự!</p>`;
+                return;
+            }
+
+            info.innerHTML = `<p>Đang xử lý mã hóa bằng AES-128...</p>`;
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('key', key);
+
+            try {
+                const res = await fetch('/encrypt', { 
+                    method: 'POST', 
+                    body: formData 
+                });
+
+                const data = await res.json();
+                console.log("📡 Server response:", data);   // Debug
+
+                if (data.status === "success" && data.encrypted_image) {
+                    currentEncryptedHex = data.encrypted_image;
+                    currentIV = data.iv;
+
+                    // Hiển thị ảnh gốc
+                    document.getElementById('originalImg').src = URL.createObjectURL(file);
+
+                    // Chuyển hex → Blob → hiển thị ảnh mã hóa
+                    const byteArray = new Uint8Array(
+                        data.encrypted_image.match(/.{1,2}/g).map(b => parseInt(b, 16))
+                    );
+                    const blob = new Blob([byteArray], { type: 'image/jpeg' });
+
+                    document.getElementById('encryptedImg').src = URL.createObjectURL(blob);
+                    document.getElementById('downloadBtn').style.display = 'block';
+
+                    info.innerHTML = `<p class="success">✅ Mã hóa thành công!</p>`;
+                } 
+                else {
+                    info.innerHTML = `<p class="error">❌ ${data.error || "Lỗi không xác định từ server"}</p>`;
+                }
+            } catch (err) {
+                console.error("Fetch error:", err);
+                info.innerHTML = `<p class="error">❌ Lỗi kết nối server: ${err.message}</p>`;
+            }
+        }
+
+        function downloadEncrypted() {
+            if (!currentEncryptedHex) return alert("Không có ảnh để tải!");
+
+            const byteArray = new Uint8Array(
+                currentEncryptedHex.match(/.{1,2}/g).map(b => parseInt(b, 16))
+            );
+            const blob = new Blob([byteArray], { type: 'image/jpeg' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'anh_da_ma_hoa.jpg';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
